@@ -1,0 +1,258 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="author" content="Wtbam"/><meta name="copyright" content="Wtbam"/><meta name="theme-color" content="#FFB347"/><meta name="format-detection" content="telephone=no"/><meta name="keywords" content="Hexo Theme MEOW"/><meta name="mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-capable" content="yes"/><meta name="apple-touch-fullscreen" content="yes"/><meta name="application-name" content="blog1 | Wtbam"/><meta name="apple-mobile-web-app-title" content="blog1 | Wtbam"/><meta name="apple-mobile-web-app-status-bar-style" content="#FFB347"/><link rel="canonical" href="https://wtbam.github.io/2026/06/11/blog1/"/><meta name="description" content="一个中文 RAG 问答系统是怎么搭起来的：技术栈与全链路拆解 这是一个面向企业知识库的 RAG（检索增强生成）问答系统：上传文档 → 自动切分入库 → 混合检索 → 大模型生成带引用的回答。全程跑在国产 &#x2F; 本地模型上（对话用 DeepSeek，向量用本地 Ollama）。这篇主要讲它的技术选型和系统链路，最后附两个值得记一笔的工程决策。      一、项目概览一句话：把一堆企业文...">
+<meta property="og:type" content="article">
+<meta property="og:title" content="blog1 | Wtbam">
+<meta property="og:url" content="https://wtbam.github.io/2026/06/11/blog1/index.html">
+<meta property="og:site_name" content="Wtbam">
+<meta property="og:description" content="一个中文 RAG 问答系统是怎么搭起来的：技术栈与全链路拆解 这是一个面向企业知识库的 RAG（检索增强生成）问答系统：上传文档 → 自动切分入库 → 混合检索 → 大模型生成带引用的回答。全程跑在国产 &#x2F; 本地模型上（对话用 DeepSeek，向量用本地 Ollama）。这篇主要讲它的技术选型和系统链路，最后附两个值得记一笔的工程决策。      一、项目概览一句话：把一堆企业文...">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://wtbam.github.io/2026/06/11/blog1/assets/images/Hexo-Theme-MEOW.png">
+<meta property="article:published_time" content="2026-06-11T14:32:39.026Z">
+<meta property="article:modified_time" content="2026-06-11T15:27:44.937Z">
+<meta property="article:author" content="Wtbam">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wtbam.github.io/2026/06/11/blog1/assets/images/Hexo-Theme-MEOW.png"><meta name="robots" content="index,follow"/><meta name="googlebot" content="index,follow"/><meta name="revisit-after" content="1 days"/><title>blog1 | Wtbam</title><link rel="shortcut icon" href="/assets/images/Hexo-Theme-MEOW.ico"><link rel="preconnect" href="/assets"/><link rel="preconnect" href="assets"/>
+<link rel="stylesheet" href="/css/style.css">
+
+<link rel="stylesheet" href="/css/third-party/dist/APlayer.min.css">
+<link rel="prefetch" href="/"/><link rel="prefetch" href="/archives"/><link rel="prefetch" href="/tags"/><meta name="generator" content="Hexo 8.1.2"></head><body bg-style="none"><div class="post-progressbar-container"><div class="post-progressbar"></div></div><header><div id="navbar"><div id="nav-info"><a id="site-icon" href="/" title="Home"><img src="/assets/images/Hexo-Theme-MEOW.png" alt="Logo"/></a><a id="site-name" href="/" title="Home"><div>Wtbam</div><img src="/assets/images/svg/uc/uc-home.svg" class="icon noview" alt="Icon"></a></div><div id="nav-menu"></div><div id="nav-function"><div id="menu-btn"><a href="javascript:void(0);" title="Toggle Menu"><img src="/assets/images/svg/uc/uc-menu.svg" class="icon noview" alt="Icon"></a></div></div></div></header><div id="menu-aside"><div id="menu-aside-container"><div id="menu-aside-info"><a href="/" title="Home"><img src="/assets/images/Hexo-Theme-MEOW.png" alt="Logo"/></a><a href="/" title="Home">Wtbam</a></div><hr/></div></div><main><div class="banner"><div class="banner-info"><div class="banner-avatar"><img src="/assets/images/Hexo-Theme-MEOW.png" alt="Avatar"/></div><div class="banner-title">「 MEOW 」</div></div></div><div class="post-container"><div class="post-main"><div class="post-content"><h1 class="post-title">blog1</h1><div class="post-author"><span>Author: Wtbam</span></div><div class="post-meta"><div class="post-info"><div class="post-date"><div class="post-pubdate"><img src="/assets/images/svg/ta/ta-pubdate.svg" class="icon noview" alt="Icon"><span>Created: 2026-06-11</span></div><div class="post-update"><img src="/assets/images/svg/ta/ta-update.svg" class="icon noview" alt="Icon"><span>Updated: 2026-06-11</span></div></div><div class="post-read"></div></div><div class="post-attribute"></div></div><div class="post markdown" indent="false"><h1 id="一个中文-RAG-问答系统是怎么搭起来的：技术栈与全链路拆解"><a href="#一个中文-RAG-问答系统是怎么搭起来的：技术栈与全链路拆解" class="headerlink" title="一个中文 RAG 问答系统是怎么搭起来的：技术栈与全链路拆解"></a>一个中文 RAG 问答系统是怎么搭起来的：技术栈与全链路拆解</h1><blockquote>
+<p>这是一个面向企业知识库的 RAG（检索增强生成）问答系统：上传文档 → 自动切分入库 → 混合检索 → 大模型生成带引用的回答。全程跑在<strong>国产 &#x2F; 本地</strong>模型上（对话用 DeepSeek，向量用本地 Ollama）。这篇主要讲它的<strong>技术选型</strong>和<strong>系统链路</strong>，最后附两个值得记一笔的工程决策。</p>
+</blockquote>
+<hr>
+<img   lazyload src="/assets/images/Meow-Loading.webp" data-lazy-src="/2026/06/11/blog1/ef0d9bd9-0a43-4719-933a-1e077f3c65d0.png"  class="" title="spaced title">
+
+<hr>
+<h2 id="一、项目概览"><a href="#一、项目概览" class="headerlink" title="一、项目概览"></a>一、项目概览</h2><p>一句话：<strong>把一堆企业文档变成一个能问答、能溯源的知识库。</strong></p>
+<ul>
+<li>用户在前端上传 PDF &#x2F; Word &#x2F; Markdown &#x2F; HTML 等文档；</li>
+<li>系统自动解析、切分、向量化并入库；</li>
+<li>用户提问后，系统做混合检索 + 重排，把最相关的片段喂给大模型，<strong>流式</strong>返回答案，并附上<strong>引用来源</strong>；</li>
+<li>对话、检索策略、缓存等都可以在设置页调，且即时生效。</li>
+</ul>
+<hr>
+<h2 id="二、技术栈一览"><a href="#二、技术栈一览" class="headerlink" title="二、技术栈一览"></a>二、技术栈一览</h2><div class="table-container"><table>
+<thead>
+<tr>
+<th>层</th>
+<th>选型</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>前端</td>
+<td><strong>Next.js (App Router) + React + TypeScript</strong></td>
+<td>三个主界面：问答、知识库、设置</td>
+</tr>
+<tr>
+<td>前端通信</td>
+<td><strong>SSE（Server-Sent Events）</strong></td>
+<td>接收流式回答，逐 token 渲染</td>
+</tr>
+<tr>
+<td>后端</td>
+<td><strong>FastAPI（Python，异步）</strong></td>
+<td>REST 接口 + SSE 流式接口</td>
+</tr>
+<tr>
+<td>数据库</td>
+<td><strong>PostgreSQL</strong></td>
+<td>文档、切片、会话、语义缓存、设置</td>
+</tr>
+<tr>
+<td>向量检索</td>
+<td><strong>pgvector（HNSW 索引，余弦相似度）</strong></td>
+<td>语义检索</td>
+</tr>
+<tr>
+<td>关键词检索</td>
+<td><strong>pg_trgm（三元组相似度）</strong></td>
+<td>中文关键词检索</td>
+</tr>
+<tr>
+<td>文档解析</td>
+<td><strong>pypdf &#x2F; python-docx &#x2F; BeautifulSoup</strong></td>
+<td>多格式文档抽取</td>
+</tr>
+<tr>
+<td>对话模型</td>
+<td><strong>DeepSeek</strong>（OpenAI 兼容）</td>
+<td>查询改写、HyDE、答案生成</td>
+</tr>
+<tr>
+<td>向量模型</td>
+<td><strong>本地 Ollama：Qwen3-Embedding-0.6B（1024 维）</strong></td>
+<td>文档与查询向量化</td>
+</tr>
+<tr>
+<td>重排</td>
+<td><strong>Cohere Rerank</strong>（可选）</td>
+<td>标准&#x2F;精准模式下精排候选</td>
+</tr>
+<tr>
+<td>知识图谱</td>
+<td><strong>Microsoft GraphRAG</strong>（官方 pip 包，DeepSeek + Ollama 驱动）</td>
+<td>可选：抽取实体&#x2F;关系建图 + local search</td>
+</tr>
+<tr>
+<td>可观测性</td>
+<td><strong>Langfuse</strong></td>
+<td>全链路追踪、token 与成本</td>
+</tr>
+</tbody></table></div>
+<p>一个关键设计：后端用<strong>同一套 OpenAI SDK</strong> 接所有“OpenAI 兼容”的服务（DeepSeek、Ollama 都兼容），但<strong>对话和向量是两条独立配置</strong>（各自的端点、Key、模型）。换模型只动配置，不动代码。</p>
+<hr>
+<h2 id="三、系统分层与两条核心链路"><a href="#三、系统分层与两条核心链路" class="headerlink" title="三、系统分层与两条核心链路"></a>三、系统分层与两条核心链路</h2><p>整个系统就是两条链路：一条“写”（把文档变成向量），一条“读”（把问题变成答案）。</p>
+<h3 id="链路-A：文档摄入（写入链路）"><a href="#链路-A：文档摄入（写入链路）" class="headerlink" title="链路 A：文档摄入（写入链路）"></a>链路 A：文档摄入（写入链路）</h3><p>上传文档<br>  → 解析（pypdf &#x2F; python-docx &#x2F; BeautifulSoup → 纯文本）<br>  → 切分（父子 &#x2F; 语义 &#x2F; 定长 三种策略，前端可选预设）<br>  → 向量化（本地 Ollama，Qwen3-Embedding → 1024 维向量）<br>  → 入库（PostgreSQL + pgvector，建 HNSW 索引）<br>  → （可选）勾选 GraphRAG 时：把全文喂进 GraphRAG，抽取实体&#x2F;关系、聚类社区、建知识图谱<br>  → 进度状态回传（前端轮询，展示 解析&#x2F;切分&#x2F;向量化&#x2F;构建图谱&#x2F;完成）</p>
+<div class="code-container" code-lang="Plaintext"><div class="codebox"><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"></span><br><span class="line">切分用的是 **Parent-Child** 策略：小子块用于精准向量匹配，命中后回带完整父块作为上下文给大模型——兼顾“检索准”和“上下文全”。</span><br><span class="line"></span><br><span class="line">如果文档勾选了 **GraphRAG**，摄入时会**额外**把全文交给 Microsoft GraphRAG 抽实体、建关系图谱（与 pgvector 向量入库**并存、互不影响**）。建图较重（多次 LLM 调用），所以放在后台进行；即使建图失败，向量入库也已完成、文档照常可用。</span><br></pre></td></tr></table></figure><div class="code-fold" title="Fold/Open"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M6 9l6 6l6 -6" /></svg></div><div class="code-copy" title="Copy"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"  stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M7 7m0 2.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z" /><path d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1" /></svg></div></div></div>
+<h3 id="链路-B：问答检索（读取链路）"><a href="#链路-B：问答检索（读取链路）" class="headerlink" title="链路 B：问答检索（读取链路）"></a>链路 B：问答检索（读取链路）</h3><p>这是系统的核心。一次提问会顺序经过下面这些环节：</p>
+<img   lazyload src="/assets/images/Meow-Loading.webp" data-lazy-src="/2026/06/11/blog1/%E5%B1%8F%E5%B9%95%E6%88%AA%E5%9B%BE%202026-06-11%20162334.png"  class="" title="spaced title">
+
+<div class="code-container" code-lang="Plaintext"><div class="codebox"><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line">用户提问（建立 SSE 连接）</span><br><span class="line">  1. 语义缓存：查询向量比对历史，命中则直接返回（跳过整条 RAG）</span><br><span class="line">  2. 查询改写：LLM 把口语化问题改写得更清晰（可开关）</span><br><span class="line">  3. 意图识别：闲聊类问题走轻量回复，不查知识库</span><br><span class="line">  4. HyDE：让 LLM 先“假设”一段答案，用它辅助检索</span><br><span class="line">  5. 混合检索：向量（pgvector）+ 关键词（pg_trgm），用 RRF 融合打分</span><br><span class="line">  6. CRAG 兜底：检索为空时回退到通用知识并附免责说明（可开关）</span><br><span class="line">  7. 重排：Cohere 对候选精排（标准/精准模式，可选）</span><br><span class="line">  8. 阈值过滤：相关度低于阈值的片段不进大模型</span><br><span class="line">  → 流式生成（DeepSeek，逐 token 经 SSE 返回）+ 引用来源</span><br><span class="line">  → 写回语义缓存 + 持久化会话历史</span><br></pre></td></tr></table></figure><div class="code-fold" title="Fold/Open"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M6 9l6 6l6 -6" /></svg></div><div class="code-copy" title="Copy"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"  stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M7 7m0 2.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z" /><path d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1" /></svg></div></div></div>
+
+<p>整条链路所有参数（检索方式、top_k、混合权重、相似度阈值、缓存阈值、CRAG 开关……）都来自设置页，<strong>实时生效、无需保存按钮</strong>。</p>
+<p>还有一条「岔路」：如果知识库里存在「摄入时勾选了 GraphRAG」的文档，问答会在缓存检查之后<strong>自动改走知识图谱检索</strong>（GraphRAG local search），答案带结构化溯源；设置页一个开关可随时关回普通检索。没有已建图文档时这条岔路不触发，对现有链路零影响。</p>
+<hr>
+<h2 id="四、检索这块怎么做的"><a href="#四、检索这块怎么做的" class="headerlink" title="四、检索这块怎么做的"></a>四、检索这块怎么做的</h2><p>检索是 RAG 的命门，这里用的是<strong>混合检索</strong>：</p>
+<ul>
+<li><strong>语义检索</strong>：查询向量与切片向量做余弦相似度（pgvector + HNSW 索引）；</li>
+<li><strong>关键词检索</strong>：基于 pg_trgm 的三元组相似度 + 子串匹配；</li>
+<li><strong>融合</strong>：两路结果用加权打分（<code>向量分 × w + 关键词分 × (1−w)</code>）合并排序。</li>
+</ul>
+<p>并且把它做成了用户可选的<strong>三种模式</strong>——纯关键词 &#x2F; 纯语义 &#x2F; 混合，混合模式下还能拉权重滑块决定“偏语义还是偏关键词”，再加一个相似度阈值过滤掉弱相关片段。</p>
+
+
+<h3 id="补充：知识图谱检索（GraphRAG，可选）"><a href="#补充：知识图谱检索（GraphRAG，可选）" class="headerlink" title="补充：知识图谱检索（GraphRAG，可选）"></a>补充：知识图谱检索（GraphRAG，可选）</h3><p>向量&#x2F;关键词检索看不到「谁和谁有关系」。对实体关系密集的文档（组织架构、产品兼容、合同条款），系统接了 <strong>Microsoft GraphRAG</strong>（官方 pip 包）作为可选检索路径：</p>
+<ul>
+<li><strong>建图</strong>：摄入时用 DeepSeek 抽取实体与关系、聚类社区并写摘要，向量仍用本地 Ollama；产物是一组 parquet + 一个独立向量库（与 pgvector 并存）。</li>
+<li><strong>查询</strong>：存在已建图文档时自动走 GraphRAG 的 <strong>local search</strong>（沿实体邻域检索），答案带 <code>[Data: Entities/Relationships]</code> 式结构化溯源，可在设置页一键关闭。</li>
+</ul>
+<p>这里有个值得记一笔的坑：GraphRAG 默认用结构化 <code>response_format</code>（json_schema）来约束模型输出，而 <strong>DeepSeek 不支持这种 response_format</strong>——它恰好卡在「生成社区报告」那一步直接报错，导致整条索引在生成向量之前就中断、图谱建不出来。解法是在 LiteLLM 边界把 json_schema <strong>降级</strong>成 DeepSeek 支持的 <code>&#123;&quot;type&quot;:&quot;json_object&quot;&#125;</code>（GraphRAG 仍会自己把返回的 JSON 解析回结构），建图才跑通。</p>
+<hr>
+<h2 id="五、可观测性：用-Langfuse-串起整条链路"><a href="#五、可观测性：用-Langfuse-串起整条链路" class="headerlink" title="五、可观测性：用 Langfuse 串起整条链路"></a>五、可观测性：用 Langfuse 串起整条链路</h2><p>RAG 的链路长、环节多，出问题很难定位。所以接了 <strong>Langfuse</strong>：每一次提问就是一条结构化 trace，改写、HyDE、向量化、检索、生成都是它的子节点，能看到每步的输入输出、各 LLM 调用的 token 和成本、哪一步慢、哪一步把结果搞砸了。</p>
+<p>接入几乎零侵入——用 Langfuse 对 OpenAI 的 drop-in 包装，再在一次查询外面套一个根 span 即可。</p>
+<img   lazyload src="/assets/images/Meow-Loading.webp" data-lazy-src="/2026/06/11/blog1/%E5%B1%8F%E5%B9%95%E6%88%AA%E5%9B%BE%202026-06-11%20105116.png"  class="" title="spaced title">
+
+<hr>
+<h2 id="六、两个值得记一笔的工程决策"><a href="#六、两个值得记一笔的工程决策" class="headerlink" title="六、两个值得记一笔的工程决策"></a>六、两个值得记一笔的工程决策</h2><blockquote>
+<p>（只挑两个最有代表性的，其余踩坑就不展开了。）</p>
+</blockquote>
+<p><strong>1. 中文关键词检索：换的不是“字段”，是“匹配方式”。</strong><br>先澄清一个容易误会的点：关键词检索<strong>一直是直接打在 <code>chunks.content</code> 字段上的</strong>，下面几种写法都作用在 content，区别只在<strong>怎么匹配、怎么打分</strong>。PG 默认的 <code>to_tsvector(&#39;simple&#39;, content)</code> 不会对中文分词——整句被当成一个 token，几乎匹配不上；中文分词扩展（zhparser 等）在 Windows 上又不好装。而纯 <code>content ILIKE &#39;%词%&#39;</code> 子串虽然能匹配中文，却只有“命中&#x2F;不命中”、给不出分数——没法参与混合检索的加权排序和阈值过滤。最终选了零依赖的 <strong>pg_trgm</strong>：用 <code>word_similarity(query, content)</code> 拿到 0–1 的相关度（还能模糊匹配），再用 <code>ILIKE</code> 兜住“环境”这种 2 字短词（字数 &lt;3 时三元组算不出来），配一个 GIN 三元组索引就能走索引。这样关键词分才能和向量分融合。</p>
+<p><strong>2. HyDE 只让它“加分”，不让它“减分”。</strong><br>HyDE（先让 LLM 编一段假设答案再检索）对开放域有用，但对知识库里的<strong>生僻术语</strong>容易幻觉，反而把正确片段的相似度拉低、被阈值过滤掉。解法是检索时<strong>同时用原始问题向量和 HyDE 向量，取相似度的较大值</strong>——原始问题永远兜底，HyDE 有用时才加分。</p>
+<div class="code-container" code-lang="Sql"><div class="codebox"><figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment">-- 检索打分时，向量信号取“原始 query”与“HyDE”二者较大者</span></span><br><span class="line">GREATEST(</span><br><span class="line">  <span class="number">1</span> <span class="operator">-</span> (embedding <span class="operator">&lt;=&gt;</span> :query_vec),</span><br><span class="line">  <span class="number">1</span> <span class="operator">-</span> (embedding <span class="operator">&lt;=&gt;</span> :hyde_vec)   <span class="comment">-- HyDE 为空时退化为只看 query</span></span><br><span class="line">)</span><br></pre></td></tr></table></figure><div class="code-fold" title="Fold/Open"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M6 9l6 6l6 -6" /></svg></div><div class="code-copy" title="Copy"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"  stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M7 7m0 2.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z" /><path d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1" /></svg></div></div></div>
+
+<hr>
+<h2 id="小结"><a href="#小结" class="headerlink" title="小结"></a>小结</h2><p>这个系统的全貌，可以浓缩成一张表：</p>
+<div class="table-container"><table>
+<thead>
+<tr>
+<th>维度</th>
+<th>用了什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>前端</td>
+<td>Next.js + React + TypeScript，SSE 流式渲染</td>
+</tr>
+<tr>
+<td>后端</td>
+<td>FastAPI（异步），REST + SSE</td>
+</tr>
+<tr>
+<td>存储与检索</td>
+<td>PostgreSQL + pgvector（语义）+ pg_trgm（关键词）</td>
+</tr>
+<tr>
+<td>模型</td>
+<td>DeepSeek（对话）+ 本地 Ollama Qwen3-Embedding（向量）+ Cohere（重排，可选）</td>
+</tr>
+<tr>
+<td>检索策略</td>
+<td>混合检索（RRF）、Parent-Child 切分、HyDE、CRAG、语义缓存、可调阈值、可选 GraphRAG 知识图谱</td>
+</tr>
+<tr>
+<td>可观测</td>
+<td>Langfuse 全链路追踪</td>
+</tr>
+</tbody></table></div>
+<p>一句话：<strong>RAG 不是“塞给大模型一段上下文”那么简单，真正决定效果的是中间这条又长又多分支的检索链路——以及你能不能把它看清楚。</strong></p>
+<img   lazyload src="/assets/images/Meow-Loading.webp" data-lazy-src="/2026/06/11/blog1/%E5%B1%8F%E5%B9%95%E6%88%AA%E5%9B%BE%202026-06-11%20162249.png"  class="" title="spaced title">
+
+<hr>
+<p><em>欢迎交流你在中文 RAG &#x2F; 本地模型上的实践。</em></p>
+</div><div class="post-reward"><div class="post-reward-btn" title="Reward The Author"><img src="/assets/images/svg/uc/uc-gift.svg" class="icon noview" alt="Icon"><span></span></div><div class="post-reward-content"><div class="post-reward-text"></div><div class="post-reward-list"><a href="/null" target="_blank">Credits</a></div></div></div><div class="post-copyright"><div class="post-copyright-info">This work is published by Wtbam at 2026-06-11 22:32:39</div><div class="post-copyright-link"><span>Link: <a href="https://wtbam.github.io/2026/06/11/blog1/">blog1</a></span><button class="copy-text" type="button" data-text="https://wtbam.github.io/2026/06/11/blog1/">Copy</button></div><div class="post-copyright-detail">This work is licensed under <a href='https://creativecommons.org/licenses/by-nc-sa/4.0/' title='Attribution-NonCommercial-ShareAlike' target='_blank'>CC BY-NC-SA 4.0</a>. Please indicate <a href='/'>Wtbam</a> when reprinting.</div><img class="post-copyright-icon noview" src="/assets/images/Hexo-Theme-MEOW.png" alt="Logo"/></div><div class="post-tail-tags"></div><div class="post-nav"><a class="post-nav-prev" nopost=""></a><a class="post-nav-prev" nopost=""></a></div></div><aside id="post-sidebar" status="show"><div id="toc-container"><div class="toc-title"><img src="/assets/images/svg/ta/ta-toc.svg" class="icon noview" alt="Icon"><span>Table Of Content</span></div><div class="toc-content" id="toc-div"><ol class="toc-list"><li class="toc-list-item toc-list-level-1"><a class="toc-list-link" href="#%E4%B8%80%E4%B8%AA%E4%B8%AD%E6%96%87-RAG-%E9%97%AE%E7%AD%94%E7%B3%BB%E7%BB%9F%E6%98%AF%E6%80%8E%E4%B9%88%E6%90%AD%E8%B5%B7%E6%9D%A5%E7%9A%84%EF%BC%9A%E6%8A%80%E6%9C%AF%E6%A0%88%E4%B8%8E%E5%85%A8%E9%93%BE%E8%B7%AF%E6%8B%86%E8%A7%A3"><span class="toc-list-text">一个中文 RAG 问答系统是怎么搭起来的：技术栈与全链路拆解</span></a><ol class="toc-list-child"><li class="toc-list-item toc-list-level-2"><a class="toc-list-link" href="#%E4%B8%80%E3%80%81%E9%A1%B9%E7%9B%AE%E6%A6%82%E8%A7%88"><span class="toc-list-text">一、项目概览</span></a></li><li class="toc-list-item toc-list-level-2"><a class="toc-list-link" href="#%E4%BA%8C%E3%80%81%E6%8A%80%E6%9C%AF%E6%A0%88%E4%B8%80%E8%A7%88"><span class="toc-list-text">二、技术栈一览</span></a></li><li class="toc-list-item toc-list-level-2"><a class="toc-list-link" href="#%E4%B8%89%E3%80%81%E7%B3%BB%E7%BB%9F%E5%88%86%E5%B1%82%E4%B8%8E%E4%B8%A4%E6%9D%A1%E6%A0%B8%E5%BF%83%E9%93%BE%E8%B7%AF"><span class="toc-list-text">三、系统分层与两条核心链路</span></a><ol class="toc-list-child"><li class="toc-list-item toc-list-level-3"><a class="toc-list-link" href="#%E9%93%BE%E8%B7%AF-A%EF%BC%9A%E6%96%87%E6%A1%A3%E6%91%84%E5%85%A5%EF%BC%88%E5%86%99%E5%85%A5%E9%93%BE%E8%B7%AF%EF%BC%89"><span class="toc-list-text">链路 A：文档摄入（写入链路）</span></a></li><li class="toc-list-item toc-list-level-3"><a class="toc-list-link" href="#%E9%93%BE%E8%B7%AF-B%EF%BC%9A%E9%97%AE%E7%AD%94%E6%A3%80%E7%B4%A2%EF%BC%88%E8%AF%BB%E5%8F%96%E9%93%BE%E8%B7%AF%EF%BC%89"><span class="toc-list-text">链路 B：问答检索（读取链路）</span></a></li></ol></li><li class="toc-list-item toc-list-level-2"><a class="toc-list-link" href="#%E5%9B%9B%E3%80%81%E6%A3%80%E7%B4%A2%E8%BF%99%E5%9D%97%E6%80%8E%E4%B9%88%E5%81%9A%E7%9A%84"><span class="toc-list-text">四、检索这块怎么做的</span></a><ol class="toc-list-child"><li class="toc-list-item toc-list-level-3"><a class="toc-list-link" href="#%E8%A1%A5%E5%85%85%EF%BC%9A%E7%9F%A5%E8%AF%86%E5%9B%BE%E8%B0%B1%E6%A3%80%E7%B4%A2%EF%BC%88GraphRAG%EF%BC%8C%E5%8F%AF%E9%80%89%EF%BC%89"><span class="toc-list-text">补充：知识图谱检索（GraphRAG，可选）</span></a></li></ol></li><li class="toc-list-item toc-list-level-2"><a class="toc-list-link" href="#%E4%BA%94%E3%80%81%E5%8F%AF%E8%A7%82%E6%B5%8B%E6%80%A7%EF%BC%9A%E7%94%A8-Langfuse-%E4%B8%B2%E8%B5%B7%E6%95%B4%E6%9D%A1%E9%93%BE%E8%B7%AF"><span class="toc-list-text">五、可观测性：用 Langfuse 串起整条链路</span></a></li><li class="toc-list-item toc-list-level-2"><a class="toc-list-link" href="#%E5%85%AD%E3%80%81%E4%B8%A4%E4%B8%AA%E5%80%BC%E5%BE%97%E8%AE%B0%E4%B8%80%E7%AC%94%E7%9A%84%E5%B7%A5%E7%A8%8B%E5%86%B3%E7%AD%96"><span class="toc-list-text">六、两个值得记一笔的工程决策</span></a></li><li class="toc-list-item toc-list-level-2"><a class="toc-list-link" href="#%E5%B0%8F%E7%BB%93"><span class="toc-list-text">小结</span></a></li></ol></li></ol></div></div></aside></div></div><div id="toolbar" hide=""><div id="toolbar-setting-container" hide=""><div class="toolbar-item"><button id="tool-color-mode" title="Dark Mode" type="button"><img src="/assets/images/svg/ta/ta-moon.svg" class="icon noview" alt="Icon"></button></div><div class="toolbar-item"><button class="copy-text" id="tool-share" title="Share" type="button" data-text="https://wtbam.github.io/2026/06/11/blog1/"><img src="/assets/images/svg/ta/ta-share.svg" class="icon noview" alt="Icon"></button></div><div class="toolbar-item"><button id="tool-font-size-plus" title="Increase Font Size" type="button"><img src="/assets/images/svg/ta/ta-text-plus.svg" class="icon noview" alt="Icon"></button></div><div class="toolbar-item"><button id="tool-font-size-minus" title="Decrease Font Size" type="button"><img src="/assets/images/svg/ta/ta-text-minus.svg" class="icon noview" alt="Icon"></button></div></div><div class="toolbar-container"><div class="toolbar-item"><button id="tool-setting" title="Settings" type="button"><img src="/assets/images/svg/ta/ta-setting.svg" class="icon noview" alt="Icon"></button></div><div class="toolbar-item"><button id="tool-toc" title="Table Of Content" type="button"><img src="/assets/images/svg/ta/ta-toc.svg" class="icon noview" alt="Icon"></button></div><div class="toolbar-item"><button id="tool-gototop" title="Go To Top" type="button"><img src="/assets/images/svg/ta/ta-up.svg" class="icon noview" alt="Icon"></button></div></div></div><div id="music-player"></div></main><footer><div class="footer"><div id="footer-copyright">© 2024 - 2026 <span>💗</span> <a href="/null">Wtbam</a></div><div id="footer-info"><div id="footer-framework">🚀Powered by <a href="https://hexo.io" target="_blank">Hexo</a> & <a href="https://github.com/chanwj/hexo-theme-meow" title="3.3.2" target="_blank">Meow</a></div><div id="footer-runtime"><span id="runtime" data-startdate="2024-04-02T22:16:20.000Z">🌻Blog Runtime: . Years . Months . Days</span></div></div></div></footer><div class="scripts"><script>const GLOBALCONFIG = {
+  root: '/',
+  toolbar: true,
+  lazyload_src: '/assets/images/Meow-Loading.webp',
+  friends: false,
+  album: '',
+  codeblock: true,
+  code_copy_text: false,
+  share_text: '🐱Share From Meow',
+  onblur_title: 'Please Come Back～✧(´▽`ʃ♡ƪ)',
+  mouse_click: false,
+  notify:{
+    enable: false,
+    info: 'Copied successfully! Please mark the address of this post if redistribute.',
+    f12_info: 'Turned on developer mode, please follow the copyright license of this website'
+  },
+  search: {
+    enable: false,
+    path: '',
+    local: {
+      top_n_per_article: 1,
+      preload: false
+    }
+  },
+  encrypt: false,
+  category: false,
+};
+</script><script>if (!localStorage.getItem('color-mode')) {
+  localStorage.setItem('color-mode', 'light' || 'light');
+}
+document.body.setAttribute('data-mode', localStorage.getItem('color-mode'));
+</script>
+<script src="/js/theme/tools/utils.js"></script>
+
+<script src="/js/plugins/dist/lazyload.min.js"></script>
+
+<script src="/js/plugins/view-image.min.js"></script>
+<script>if (localStorage.getItem('font-size')) {
+  document.querySelector('.post').style.fontSize = localStorage.getItem('font-size') + 'px';
+}
+</script>
+<script src="/js/plugins/dist/APlayer.min.js"></script>
+<script>const initAplayer = (data) => {
+  if (!data.length) return;
+
+  const ap = new APlayer({
+    container: document.getElementById('music-player'),
+    fixed: true,
+    autoplay: false,
+    theme: '#FFB347',
+    loop: 'all',
+    order: 'list',
+    volume: 0.7,
+    lrcType: 3,
+    audio: data
+  });
+
+  ap.on('play', () => {
+    document.getElementById('music-player').setAttribute("play", "");
+  });
+  ap.on('pause', () => {
+    document.getElementById('music-player').removeAttribute("play");
+  });
+};
+
+const fetchData = () => {
+  fetch('')
+    .then(res => res.json())
+    .then(result => initAplayer(result));
+};
+
+if ('') {
+  document.addEventListener("DOMContentLoaded", fetchData);
+} else {
+  document.addEventListener("DOMContentLoaded", initAplayer());;
+}</script>
+<script src="/js/main.js" type="module"></script>
+</div></body></html>
