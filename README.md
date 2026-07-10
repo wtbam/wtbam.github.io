@@ -46,15 +46,15 @@ git push
 
 ```powershell
 git init
-git branch -M master
+git branch -M main
 git remote add origin https://github.com/wtbam/wtbam.github.io.git
 git add .
 git commit -m "Migrate Hexo source"
-git push -u origin master
+git push -u origin main
 ```
 
 如果远程仓库还保留着旧的纯静态页面历史，首次推送可能提示 non-fast-forward。确认已经切换 Pages Source 为 `GitHub Actions`，并且旧仓库内容不再需要保留后，再用：
 
 ```powershell
-git push -u origin master --force-with-lease
+git push -u origin main --force-with-lease
 ```
